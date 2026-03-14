@@ -1,0 +1,552 @@
+#!/bin/bash
+
+# =============================================================================
+# Prompt Tester - Main Entry Point
+# =============================================================================
+# A bash-based framework for testing LLM prompts with comprehensive assertions
+# and reporting capabilities.
+# =============================================================================
+
+set -euo pipefail
+
+# Script directory and library path
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+LIB_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)/lib"
+REPORTERS_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)/reporters"
+
+# Default configuration
+VERBOSE=false
+REPORTER="console"
+OUTPUT_FILE=""
+TEST_FILE=""
+OUTPUT_FORMAT="text"
+
+# =============================================================================
+# Display Help Message
+# =============================================================================
+show_help() {
+    cat << 'EOF'
+Prompt Tester - Bash Framework for LLM Prompt Testing
+
+Usage: $(basename "$0") [OPTIONS] --test-file <file>
+
+Options:
+  -f, --test-file <file>   Path to test case file (YAML or JSON)
+  -r, --reporter <type>    Output reporter type: console, json, junit
+                           (default: console)
+  -v, --verbose            Enable verbose output for detailed logging
+  -o, --output <file>      Output file path for results
+  -h, --help               Display this help message
+
+Examples:
+  $(basename "$0") -f tests.yaml -r console -v
+  $(basename "$0") --test-file tests.json --reporter json -o results.json
+  $(basename "$0") -f suite.yaml -r junit -o test-results.xml
+
+Environment Variables:
+  PROMPT_TESTER_DEBUG      Set to 1 to enable debug mode
+  PROMPT_TESTER_TIMEOUT    Set test execution timeout in seconds (default: 60)
+
+For more information, see the project documentation.
+EOF
+}
+
+# =============================================================================
+# Log Functions
+# =============================================================================
+log_info() {
+    echo "[INFO] $*"
+}
+
+log_verbose() {
+    if [[ "$VERBOSE" == true ]]; then
+        echo "[DEBUG] $*"
+    fi
+}
+
+log_error() {
+    echo "[ERROR] $*" >&2
+}
+
+log_fatal() {
+    log_error "$*"
+    exit 1
+}
+
+# =============================================================================
+# Validate Required Arguments
+# =============================================================================
+validate_args() {
+    if [[ -z "$TEST_FILE" ]]; then
+        log_fatal "Missing required argument: --test-file"
+        show_help
+        exit 1
+    fi
+
+    if [[ ! -f "$TEST_FILE" ]]; then
+        log_fatal "Test file not found: $TEST_FILE"
+    fi
+}
+
+# =============================================================================
+# Validate Reporter Type
+# =============================================================================
+validate_reporter() {
+    case "$REPORTER" in
+        console|json|junit)
+            log_verbose "Using reporter: $REPORTER"
+            ;;
+        *)
+            log_fatal "Invalid reporter type: $REPORTER. Must be: console, json, or junit"
+            ;;
+    esac
+}
+
+# =============================================================================
+# Setup Environment
+# =============================================================================
+setup_environment() {
+    # Source helper libraries
+    if [[ -d "$LIB_DIR" ]]; then
+        source "$LIB_DIR/utils.sh" 2>/dev/null || true
+        source "$LIB_DIR/parser/load_test_case.sh" 2>/dev/null || true
+    fi
+
+    log_verbose "Environment initialized"
+    log_verbose "Script directory: $SCRIPT_DIR"
+    log_verbose "Library directory: $LIB_DIR"
+    log_verbose "Test file: $TEST_FILE"
+}
+
+# =============================================================================
+# Parse Test File Format Detection
+# =============================================================================
+detect_test_file_format() {
+    local file="$1"
+    local extension="${file##*.}"
+
+    log_verbose "Detecting test file format: $extension"
+
+    case "$extension" in
+        yaml|yml)
+            echo "yaml"
+            ;;
+        json)
+            echo "json"
+            ;;
+        *)
+            # Try to detect from content
+            if head -n 1 "$file" 2>/dev/null | grep -qE '^\s*[{[]'; then
+                echo "json"
+            else
+                echo "yaml"
+            fi
+            ;;
+    esac
+}
+
+# =============================================================================
+# Load Test Cases with Wrapper
+# =============================================================================
+# Wrapper function that provides default parameters for load_test_cases
+load_test_cases_wrapper() {
+    local file_path="${1:-}"
+    local parser_path="${2:-}"
+    local format="${3:-}"
+    
+    # If format not specified, auto-detect
+    if [[ -z "$format" ]]; then
+        format=$(detect_test_file_format "$file_path")
+    fi
+    
+    # If parser_path not specified, auto-select based on format
+    if [[ -z "$parser_path" ]]; then
+        if [[ "$format" == "yaml" ]]; then
+            parser_path="$LIB_DIR/parser/parse_yaml.sh"
+        else
+            parser_path="$LIB_DIR/parser/parse_json.sh"
+        fi
+    fi
+    
+    # Call load_test_cases with proper parameters
+    load_test_cases "$file_path" "$parser_path" "$format"
+}
+
+# =============================================================================
+# Run Test Suite (Sequential Execution)
+# =============================================================================
+run_test_suite() {
+    echo "[DEBUG] run_test_suite FUNCTION ENTRY" >&2
+    echo "[DEBUG] Input test_file: $1" >&2
+    local test_file="$1"
+    local format
+    local results_file=""
+
+    echo "[DEBUG] Entering run_test_suite with file: $test_file" >&2
+    echo "[DEBUG] BASH_SOURCE: ${BASH_SOURCE[0]:-undefined}" >&2
+    echo "[DEBUG] 0: ${0}" >&2
+    log_info "Starting test suite"
+    echo "[DEBUG] After logging: test_file=$test_file" >&2
+    log_info "Test file: $test_file"
+
+    format=$(detect_test_file_format "$test_file")
+    log_info "Detected format: $format"
+    echo "[DEBUG] Format detected: $format" >&2
+
+    # Source test runner and aggregator
+    log_info "Loading test runner and aggregator"
+    if [[ -f "$LIB_DIR/runner/execute_test_case.sh" ]]; then
+        source "$LIB_DIR/runner/execute_test_case.sh"
+    else
+        log_fatal "Test runner not found: $LIB_DIR/runner/execute_test_case.sh"
+    fi
+    
+    if [[ -f "$LIB_DIR/runner/test_aggregator.sh" ]]; then
+        source "$LIB_DIR/runner/test_aggregator.sh"
+        # Initialize aggregator
+        _aggregator_init
+        aggregator_set_verbose "$VERBOSE"
+        aggregator_init_storage
+    else
+        log_fatal "Aggregator not found: $LIB_DIR/runner/test_aggregator.sh"
+    fi
+    
+    log_info "Executing tests sequentially..."
+    
+    # Load test case and execute
+    local parsed_data
+    if ! parsed_data=$(load_test_cases_wrapper "$test_file"); then
+        log_error "Failed to load test case file: $test_file"
+        return 1
+    fi
+    
+    # Check if test_cases array or single test_case
+    local test_type
+    test_type=$(echo "$parsed_data" | jq -r '
+        if .test_cases and (.test_cases | length) > 0 then
+            "array"
+        elif .test_case then
+            "single"
+        else
+            "unknown"
+        end
+    ')
+    
+    log_verbose "Test type detected: $test_type"
+    
+    local exit_code=0
+    
+    if [[ "$test_type" == "array" ]]; then
+        # Multiple test cases in array
+        local num_tests
+        num_tests=$(echo "$parsed_data" | jq '.test_cases | length')
+        log_info "Found $num_tests test cases to execute"
+        
+        for ((i=0; i<num_tests; i++)); do
+            # Extract test case data for this index
+            local test_case_file
+            test_case_file=$(mktemp --suffix=.json)
+            
+            # Write individual test case to temp file
+            echo "$parsed_data" | jq ".test_cases[$i]" > "$test_case_file"
+            
+            log_info "Running test case $((i+1))/$num_tests"
+            
+            # Execute single test case
+            local test_results
+            if test_results=$(execute_test_case "$test_case_file" --simulate --verbose --output-format json 2>&1); then
+                log_info "Test case $((i+1)) passed"
+                
+                # Extract result details for aggregator
+                local test_id test_name status execution_time_ms
+                test_id=$(echo "$test_results" | jq -r '.test_id // "unknown"')
+                test_name=$(echo "$test_results" | jq -r '.test_name // "Untitled"')
+                status="passed"
+                execution_time_ms=$(echo "$test_results" | jq -r '.execution_time_ms // 0')
+                
+                aggregator_add_result \
+                    "$test_id" \
+                    "$test_name" \
+                    "$status" \
+                    "$(echo "$test_results" | jq -r '.assertions_passed // 0')" \
+                    "$(echo "$test_results" | jq -r '.assertions_failed // 0')" \
+                    "$execution_time_ms"
+            else
+                log_info "Test case $((i+1)) failed"
+                
+                # Extract result details for aggregator
+                local test_id test_name status execution_time_ms error_message
+                test_id=$(echo "$test_results" | jq -r '.test_id // "unknown"')
+                test_name=$(echo "$test_results" | jq -r '.test_name // "Untitled"')
+                status="failed"
+                execution_time_ms=$(echo "$test_results" | jq -r '.execution_time_ms // 0')
+                error_message=$(echo "$test_results" | jq -r '.error_message // "Assertion failed"')
+                
+                aggregator_add_result \
+                    "$test_id" \
+                    "$test_name" \
+                    "$status" \
+                    "$(echo "$test_results" | jq -r '.assertions_passed // 0')" \
+                    "$(echo "$test_results" | jq -r '.assertions_failed // 0')" \
+                    "$execution_time_ms" \
+                    "$error_message"
+            fi
+            
+            rm -f "$test_case_file"
+        done
+    elif [[ "$test_type" == "single" ]]; then
+        # Single test case
+        local test_case_file
+        test_case_file=$(mktemp --suffix=.json)
+        echo "$parsed_data" | jq '.test_case' > "$test_case_file"
+        
+        log_info "Running single test case"
+        
+        # Execute single test case
+        local test_results
+        if test_results=$(execute_test_case "$test_case_file" --simulate --verbose --output-format json 2>&1); then
+            log_info "Test case passed"
+            
+            # Extract result details for aggregator
+            local test_id test_name status execution_time_ms
+            test_id=$(echo "$test_results" | jq -r '.test_id // "unknown"')
+            test_name=$(echo "$test_results" | jq -r '.test_name // "Untitled"')
+            status="passed"
+            execution_time_ms=$(echo "$test_results" | jq -r '.execution_time_ms // 0')
+            
+            aggregator_add_result \
+                "$test_id" \
+                "$test_name" \
+                "$status" \
+                "$(echo "$test_results" | jq -r '.assertions_passed // 0')" \
+                "$(echo "$test_results" | jq -r '.assertions_failed // 0')" \
+                "$execution_time_ms"
+        else
+            log_info "Test case failed"
+            
+            # Extract result details for aggregator
+            local test_id test_name status execution_time_ms error_message
+            test_id=$(echo "$test_results" | jq -r '.test_id // "unknown"')
+            test_name=$(echo "$test_results" | jq -r '.test_name // "Untitled"')
+            status="failed"
+            execution_time_ms=$(echo "$test_results" | jq -r '.execution_time_ms // 0')
+            error_message=$(echo "$test_results" | jq -r '.error_message // "Assertion failed"')
+            
+            aggregator_add_result \
+                "$test_id" \
+                "$test_name" \
+                "$status" \
+                "$(echo "$test_results" | jq -r '.assertions_passed // 0')" \
+                "$(echo "$test_results" | jq -r '.assertions_failed // 0')" \
+                "$execution_time_ms" \
+                "$error_message"
+        fi
+        
+        rm -f "$test_case_file"
+    else
+        log_fatal "Unknown test case format in file: $test_file"
+        return 1
+    fi
+    
+    # Output aggregate results using aggregator
+    echo ""
+    echo "========================================="
+    echo "TEST SUITE RESULTS"
+    echo "========================================="
+    echo "${AGGREGATOR_TOTAL_TESTS}"
+    echo "${AGGREGATOR_PASSED_TESTS}"
+    echo "${AGGREGATOR_FAILED_TESTS}"
+    echo "========================================="
+    
+    # Determine exit code based on aggregator results
+    if [[ ${AGGREGATOR_FAILED_TESTS} -eq 0 ]]; then
+        echo "Status: ALL TESTS PASSED"
+        exit_code=0
+    else
+        echo "Status: SOME TESTS FAILED"
+        exit_code=1
+    fi
+    
+    return $exit_code
+}
+
+# =============================================================================
+# Generate Report
+# =============================================================================
+generate_report() {
+    local results_file="$1"
+
+    log_info "Generating report with reporter: $REPORTER"
+
+    if [[ -d "$REPORTERS_DIR" ]]; then
+        case "$REPORTER" in
+            console)
+                if [[ -f "$REPORTERS_DIR/console.sh" ]]; then
+                    source "$REPORTERS_DIR/console.sh"
+                    print_console_report "$results_file"
+                else
+                    log_fatal "Console reporter not found: $REPORTERS_DIR/console.sh"
+                fi
+                ;;
+            json)
+                if [[ -f "$REPORTERS_DIR/json.sh" ]]; then
+                    source "$REPORTERS_DIR/json.sh"
+                    print_json_report "$results_file"
+                else
+                    log_fatal "JSON reporter not found: $REPORTERS_DIR/json.sh"
+                fi
+                ;;
+            junit)
+                if [[ -f "$REPORTERS_DIR/junit.sh" ]]; then
+                    source "$REPORTERS_DIR/junit.sh"
+                    print_junit_report "$results_file"
+                else
+                    log_fatal "JUnit reporter not found: $REPORTERS_DIR/junit.sh"
+                fi
+                ;;
+        esac
+    else
+        log_fatal "Reporters directory not found: $REPORTERS_DIR"
+    fi
+}
+
+# =============================================================================
+# Main Entry Point
+# =============================================================================
+main() {
+    # Check for subcommand mode
+    if [[ $# -gt 0 && "$1" == "run_test_suite" ]]; then
+        # Subcommand mode: run_test_suite <test_file>
+        if [[ $# -lt 2 ]]; then
+            log_fatal "Usage: $(basename "$0") run_test_suite <test_file>"
+        fi
+        
+        # Parse remaining arguments for this subcommand
+        shift  # Remove 'run_test_suite'
+        while [[ $# -gt 0 ]]; do
+            case "$1" in
+                -f|--test-file)
+                    TEST_FILE="$2"
+                    shift 2
+                    ;;
+                -r|--reporter)
+                    REPORTER="$2"
+                    shift 2
+                    ;;
+                -v|--verbose)
+                    VERBOSE=true
+                    shift
+                    ;;
+                -o|--output)
+                    OUTPUT_FILE="$2"
+                    shift 2
+                    ;;
+                -h|--help)
+                    show_help
+                    exit 0
+                    ;;
+                --output-format)
+                    OUTPUT_FORMAT="$2"
+                    shift 2
+                    ;;
+                *)
+                    # Assume positional argument is test file
+                    TEST_FILE="$1"
+                    shift
+                    ;;
+            esac
+        done
+        
+        # Validate and run
+        if [[ -z "$TEST_FILE" ]]; then
+            log_fatal "Missing required argument: <test_file>"
+        fi
+        
+        validate_args
+        validate_reporter
+        setup_environment
+        
+        # Run test suite and capture results
+        local results_file
+        results_file=$(mktemp)
+        trap "rm -f '$results_file'" EXIT
+        
+        run_test_suite "$TEST_FILE" # > "$results_file" 2>&1
+        
+        # Generate report
+        generate_report "$results_file"
+        
+        # Write to output file if specified
+        if [[ -n "$OUTPUT_FILE" ]]; then
+            log_info "Writing results to: $OUTPUT_FILE"
+            cat "$results_file" > "$OUTPUT_FILE"
+        fi
+        
+        log_info "Test suite completed successfully"
+        return 0
+    fi
+    
+    # Legacy mode: direct arguments without subcommand
+    # Parse command-line arguments
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            -f|--test-file)
+                TEST_FILE="$2"
+                shift 2
+                ;;
+            -r|--reporter)
+                REPORTER="$2"
+                shift 2
+                ;;
+            -v|--verbose)
+                VERBOSE=true
+                shift
+                ;;
+            -o|--output)
+                OUTPUT_FILE="$2"
+                shift 2
+                ;;
+            -h|--help)
+                show_help
+                exit 0
+                ;;
+            *)
+                log_fatal "Unknown option: $1"
+                show_help
+                exit 1
+                ;;
+        esac
+    done
+
+    # Validate arguments
+    validate_args
+    validate_reporter
+
+    # Setup environment
+    setup_environment
+
+    # Run test suite and capture results
+    local results_file
+    results_file=$(mktemp)
+    trap "rm -f '$results_file'" EXIT
+
+    run_test_suite "$TEST_FILE" > "$results_file" 2>&1
+
+    # Generate report
+    generate_report "$results_file"
+
+    # Write to output file if specified
+    if [[ -n "$OUTPUT_FILE" ]]; then
+        log_info "Writing results to: $OUTPUT_FILE"
+        cat "$results_file" > "$OUTPUT_FILE"
+    fi
+
+    log_info "Test suite completed successfully"
+}
+
+# =============================================================================
+# Run Main (only when executed, not sourced)
+# =============================================================================
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi

@@ -1,0 +1,11 @@
+test_case:
+  id: "parallel-test-004"
+  name: "Fourth parallel test"
+  input:
+    prompt: "Create a brief message"
+    parameters:
+      style: "professional"
+  assertions:
+    - type: substring
+      value: "message"
+      description: "Output should contain message"

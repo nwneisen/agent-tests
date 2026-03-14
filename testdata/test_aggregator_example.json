@@ -1,0 +1,52 @@
+{
+  "test_suite": {
+    "name": "Aggregator Test Suite",
+    "description": "Test suite for verifying result aggregator functionality",
+    "version": "1.0.0"
+  },
+  "test_cases": [
+    {
+      "id": "TEST-001",
+      "name": "Simple string match",
+      "input": {
+        "prompt": "Hello World"
+      },
+      "assertions": [
+        {
+          "type": "contains",
+          "value": "Hello"
+        }
+      ]
+    },
+    {
+      "id": "TEST-002",
+      "name": "Regex pattern test",
+      "input": {
+        "prompt": "The quick brown fox"
+      },
+      "assertions": [
+        {
+          "type": "regex",
+          "value": "fox"
+        }
+      ]
+    },
+    {
+      "id": "TEST-003",
+      "name": "Multiple assertions",
+      "input": {
+        "prompt": "Test output with multiple checks"
+      },
+      "assertions": [
+        {
+          "type": "contains",
+          "value": "Test"
+        },
+        {
+          "type": "contains",
+          "value": "output"
+        }
+      ]
+    }
+  ]
+}

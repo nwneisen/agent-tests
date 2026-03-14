@@ -1,0 +1,27 @@
+{
+  "test_suite": {
+    "name": "Prompt Testing Suite",
+    "version": "1.0"
+  },
+  "test_cases": [
+    {
+      "test_id": "test_001",
+      "name": "Basic greeting test",
+      "input": {
+        "prompt": "Say hello to the user",
+        "parameters": {}
+      },
+      "assertions": [
+        {
+          "type": "substring",
+          "name": "assertion_greeting",
+          "value": "hello",
+          "case_sensitive": false
+        }
+      ],
+      "expected_metrics": {
+        "max_execution_time_ms": 5000
+      }
+    }
+  ]
+}

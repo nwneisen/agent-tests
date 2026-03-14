@@ -1,0 +1,12 @@
+test_case:
+  id: "parallel-test-001"
+  name: "First parallel test"
+  input:
+    prompt: "Generate a simple greeting"
+    parameters:
+      tone: "friendly"
+  assertions:
+    - type: substring
+      value: "hello"
+      case_sensitive: false
+      description: "Output should contain hello"

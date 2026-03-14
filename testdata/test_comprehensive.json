@@ -1,0 +1,37 @@
+{
+  "test_suite": {
+    "name": "Comprehensive Prompt Test Suite",
+    "description": "Test suite with multiple assertion types",
+    "version": "1.0.0"
+  },
+  "test_cases": [
+    {
+      "id": "test_comprehensive_001",
+      "name": "Test with multiple assertion types",
+      "input": {
+        "prompt": "Generate a short welcome message for a new user"
+      },
+      "assertions": [
+        {
+          "type": "substring",
+          "name": "contains_welcome",
+          "value": "welcome"
+        },
+        {
+          "type": "regex",
+          "name": "has_greeting_pattern",
+          "value": "^[A-Z].*[.!?]"
+        },
+        {
+          "type": "equal",
+          "name": "exact_value",
+          "value": "hello"
+        }
+      ],
+      "expected_metrics": {
+        "min_output_length": 10,
+        "max_output_length": 500
+      }
+    }
+  ]
+}

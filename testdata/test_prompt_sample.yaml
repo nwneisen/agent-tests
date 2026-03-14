@@ -1,0 +1,23 @@
+test_suite:
+  name: "Prompt Testing Suite"
+  description: "Test suite for prompt-based tests"
+  version: "1.0.0"
+
+test_cases:
+  - id: "test_001"
+    name: "Basic greeting test"
+    input:
+      prompt: "Greet the user with a welcome message"
+      parameters:
+        user_name: "John"
+        tone: "friendly"
+    assertions:
+      - type: substring
+        value: "welcome"
+        description: "Output should contain welcome message"
+      - type: substring
+        value: "John"
+        description: "Output should include user name"
+    expected_metrics:
+      execution_time_ms: "< 1000"
+      token_count: "< 500"

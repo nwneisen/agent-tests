@@ -1,0 +1,37 @@
+test_suite:
+  name: "API Endpoints Test Suite"
+  description: "Comprehensive tests for REST API endpoints"
+  version: "1.0.0"
+
+test_cases:
+  - id: "test-001"
+    name: "GET /users returns 200"
+    input:
+      method: "GET"
+      endpoint: "/users"
+      headers:
+        Content-Type: "application/json"
+    validations:
+      status_code: 200
+      response_time: "< 500ms"
+    expected_response:
+      status: "success"
+      data:
+        type: "array"
+
+  - id: "test-002"
+    name: "POST /users creates user"
+    input:
+      method: "POST"
+      endpoint: "/users"
+      body:
+        name: "John Doe"
+        email: "john@example.com"
+    validations:
+      status_code: 201
+      response_contains: "id"
+    expected_response:
+      status: "created"
+      data:
+        id: "string"
+        name: "John Doe"

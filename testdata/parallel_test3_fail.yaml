@@ -1,0 +1,11 @@
+test_case:
+  id: "parallel-test-003"
+  name: "Third parallel test - will fail"
+  input:
+    prompt: "Generate a simple response"
+    parameters:
+      tone: "neutral"
+  assertions:
+    - type: substring
+      value: "this_should_not_appear"
+      description: "This assertion should fail"

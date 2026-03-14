@@ -1,0 +1,14 @@
+test_case:
+  id: "parallel-test-002"
+  name: "Second parallel test"
+  input:
+    prompt: "Write a short summary about testing"
+    parameters:
+      length: "short"
+  assertions:
+    - type: substring
+      value: "test"
+      description: "Output should contain test"
+    - type: regex
+      value: "testing|test"
+      description: "Output should match regex"
