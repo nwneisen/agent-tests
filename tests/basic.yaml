@@ -1,0 +1,10 @@
+agent: test
+
+test_cases:
+  - description: "Basic greeting test"
+    prompt: "hello"
+    expected: "hello world!"
+    
+  - description: "Regex test"
+    prompt: "tell me about cats"
+    expected: "/cat|feline/"

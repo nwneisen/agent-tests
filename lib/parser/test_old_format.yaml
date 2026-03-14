@@ -1,0 +1,17 @@
+test_suite:
+  name: "My Test Suite"
+  test_cases:
+    - id: "greeting_001"
+      name: "Basic greeting test"
+      input:
+        prompt: "hello"
+      assertions:
+        - type: response
+          value: "hello world"
+    - id: "farewell_001"
+      name: "Goodbye test"
+      input:
+        prompt: "bye"
+      assertions:
+        - type: response
+          value: "goodbye world"

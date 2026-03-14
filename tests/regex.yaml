@@ -1,0 +1,22 @@
+agent: test
+
+test_cases:
+  - description: "Test exact greeting match"
+    prompt: "hello"
+    expected: "hello world!"
+
+  - description: "Test regex pattern for greeting variations"
+    prompt: "hi"
+    expected: "/^hello|hi|hey/"
+
+  - description: "Test regex for numeric response"
+    prompt: "what number am I thinking of"
+    expected: "/^[0-9]+$/"
+
+  - description: "Test regex for sentence structure"
+    prompt: "write a sentence"
+    expected: "/^[A-Z][a-z]+[.!?]$/"
+
+  - description: "Test regex for email-like pattern"
+    prompt: "generate an email address"
+    expected: "/^[a-z]+@[a-z]+\\.[a-z]+/"

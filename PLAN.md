@@ -1,262 +1,222 @@
-# Bash Implementation: Unit Test Style Framework for Prompt Testing
+# Test Case Format Improvement Plan
 
 ## Overview
 
-The Bash-based Unit Test Framework provides a lightweight approach to validating LLM prompt outputs using traditional testing principles. This implementation focuses on rapid prototyping, quick validation, and serving as a foundation for potential future migration to Go.
+This plan defines an **improved test case format** for the existing prompt-tester framework. This is not a new project, but an evolution that simplifies the test case schema while leveraging the existing infrastructure (parsers, runners, reporters).
 
-### Core Philosophy
+**Key Goal**: Simplify test case creation for opencode agent testing while maintaining compatibility with the existing framework architecture.
 
-- **Quick Prototyping**: Validate concepts rapidly using bash and common tools
-- **Tool-First Approach**: Leverage existing tools (jq, yq) for parsing and validation
-- **Simple Pass/Fail**: Clear validation results with deterministic outcomes
-- **Migration-Ready**: Design with clear mapping to Go packages for future enhancement
+## Current Format vs. Improved Format
 
-## Test Case Structure
-
-### JSON Format
-
-Test cases are defined using JSON format with the following structure:
-- `test_suite`: Identifier for the test suite
-- `description`: Human-readable description
-- `version`: Version string
-- `test_cases`: Array of test case objects, each containing:
-  - `id`: Unique test case identifier
-  - `name`: Human-readable test name
-  - `input`: Prompt and context configuration
-  - `expected_outputs`: Expected structure and content criteria
-  - `assertions`: Array of validation rules
-  - `expected_metrics`: Expected metric ranges
-  - `priority`: High/Medium/Low priority designation
-  - `tags`: Categorization tags
-
-### YAML Format
-
+### Current Format (Complex)
 ```yaml
 test_suite:
-  name: code_planning
-  description: Task planning and breakdown capabilities
+  name: "Suite Name"
   test_cases:
-    - id: PLAN-001
-      name: Break down complex task into subtasks
+    - id: "unique_id"
+      name: "Human-readable description"
       input:
-        prompt: |
-          Break down the following task into smaller, actionable subtasks:
-          "Build a REST API for a todo application with user authentication"
+        prompt: "The actual LLM prompt template"
         parameters:
-          temperature: 0.3
-          max_tokens: 2000
-      validations:
-        assertions:
-          - type: array_length
-            field: response.subtasks
-            min: 5
-            max: 15
-          - type: field_exists
-            field: response.subtasks[].id
-          - type: field_exists
-            field: response.subtasks[].estimated_hours
-          - type: unique_values
-            field: response.subtasks[].name
-        
-        metrics:
-          - name: subtask_count
-            target_min: 5
-            target_max: 15
-          - name: logical_order
-            type: manual_review
-            required: true
-          - name: completeness
-            threshold: 0.85
-
-      expected_response:
-        subtasks:
-          - id: 1
-            name: "Set up project structure"
-            dependencies: []
-            estimated_hours: 2
-          - id: 2
-            name: "Implement database models"
-            dependencies: [1]
-            estimated_hours: 4
-          - id: 3
-            name: "Create authentication system"
-            dependencies: [2]
-            estimated_hours: 6
+          param_name: "param_value"
+      assertions:
+        - type: "substring"
+          value: "expected text"
+        - type: "regex"
+          value: "pattern"
+        - type: "metric"
+          metric_name: "execution_time"
+          operator: "<"
+          threshold: 5.0
+      expected_metrics:
+        execution_time:
+          max: 5.0
 ```
 
-## Core Components
+### Improved Format (Simplified)
+```yaml
+agent: test  # Per-file agent specification
 
-### 1. Test Runners (bin/runner.sh)
+test_cases:
+  - description: "Basic greeting test"
+    prompt: "hello"
+    expected: "hello world!"
+    
+  - description: "Regex test"
+    prompt: "tell me about cats"
+    expected: "/cat|feline/"
+```
 
-Executes test cases and collects results. Responsible for:
-- Running prompt generation against the LLM via opencode CLI
-- Evaluating assertions against outputs
-- Calculating metrics
-- Collecting and aggregating results
+## Why This is an Improvement
 
-### 2. Assertions Engine (lib/assertions/)
+1. **Simpler to write**: No nested structures, just `description`, `prompt`, `expected`
+2. **Per-file agent**: Single `agent` declaration at file level (not repeated per test case)
+3. **Straightforward assertions**: Only exact match or regex (no complex assertion types needed for opencode)
+4. **Whitespace normalization**: Built-in handling of whitespace differences
+5. **Faster iteration**: Less boilerplate, quicker test case creation
+6. **Backward compatible**: Uses existing parser, runner, and reporter infrastructure
 
-The assertions engine validates LLM outputs against expected criteria using bash functions:
+## Test File Format
 
-- **contains**: Checks if output contains a specific string (with optional case sensitivity)
-- **regex**: Validates output against regex patterns with configurable flags
-- **metric**: Validates computed metrics against threshold conditions
-- **length_range**: Validates numeric values are within specified ranges
-- **field_exists**: Checks if specified fields exist in structured output
-- **unique_values**: Validates that values in an array are unique
-- **array_length**: Validates array lengths are within specified bounds
+### Structure
 
-The engine provides bash functions that validate assertions and return clear pass/fail results with error messages.
+Each test file contains:
+- **agent**: Specifies which opencode agent to use (required, per-file)
+- **test_cases**: Array of individual test cases
 
-### 3. Metrics Collection (lib/metrics/)
+### YAML Syntax
 
-The metrics collection system calculates performance metrics for test execution using bash utilities:
+```yaml
+agent: test
 
-- **token_count**: Token usage tracking via opencode CLI output parsing
-- **response_time**: Response time measurement using bash date commands
-- **similarity**: Basic similarity scoring (placeholder for future implementation)
+test_cases:
+  - description: "Basic greeting test"
+    prompt: "hello"
+    expected: "hello world!"
+    
+  - description: "Regex test"
+    prompt: "tell me about cats"
+    expected: "/cat|feline/"
+    
+  - description: "Complex regex"
+    prompt: "generate JSON"
+    expected: "/\\{.*\\}/"
+```
 
-The system provides functions to calculate metrics and compare against thresholds.
+## Assertion Logic
 
-### 4. Parser Helpers (lib/parser/)
+### String Comparison
+- Exact match between actual response and expected value (default)
+- Whitespace comparison: preserve original whitespace (spaces, tabs, newlines)
+- Future enhancement: integrate an agent to evaluate semantic equivalence of responses
 
-Parser helpers for test case files:
+### Regex Support
+- `expected` field can be a plain string (exact match) or regex pattern
+- Regex patterns enclosed in forward slashes: `/pattern/`
+- If pattern doesn't match, test fails with regex error message
 
-- **parse_yaml.sh**: Uses yq to parse YAML test case files
-- **parse_json.sh**: Uses jq to parse JSON test case files
-- **load_test_case.sh**: Unified loader that auto-detects format
+### Error Output
+- If opencode CLI returns non-zero exit code → fail (include exit code)
+- If response doesn't match expected → fail with actual vs expected
+- Include test description in all error messages
 
-### 5. Reporters (reporters/)
+## Execution Flow
 
-Output reporters for test results:
+```
+1. Load test file: Parse YAML to extract agent and test cases
+2. For each test case:
+   - Execute: opencode run --agent <agent> <prompt>
+   - Capture stdout response
+   - Compare response to expected (with whitespace normalization)
+   - Mark test as pass/fail
+3. Report results: Summary of passed/failed tests
+```
 
-- **console.sh**: Color-coded console output with summary
-- **json.sh**: JSON output for programmatic consumption
-- **junit.sh**: JUnit XML output for CI/CD integration
+## File Organization
 
-## Implementation Steps
+```
+project/
+├── tests/
+│   ├── basic.yaml
+│   ├── advanced.yaml
+│   └── edge_cases.yaml
+├── bin/
+│   └── prompt-tester (existing, enhanced)
+├── lib/
+│   ├── parser/
+│   │   ├── load_test_case.sh (existing, enhanced)
+│   │   ├── parse_yaml.sh (existing, enhanced)
+│   │   └── parse_json.sh (existing, enhanced)
+│   ├── runner/
+│   │   ├── execute_test_case.sh (new)
+│   │   ├── test_aggregator.sh (existing, enhanced)
+│   │   └── run_parallel_tests.sh (existing)
+│   └── assertions/
+│       ├── assertion_substring.sh (existing)
+│       ├── assertion_regex.sh (existing)
+│       ├── assertion_equality.sh (new/simplified)
+│       └── compare.sh (new - whitespace normalization)
+└── reporters/
+    ├── console.sh (existing)
+    ├── json.sh (existing)
+    └── junit.sh (existing)
+```
 
-### Phase 1: Project Setup
+## CLI Tool Integration
 
-1. **Create directory structure**
-   - bin/, lib/, lib/parser/, lib/assertions/, lib/metrics/, lib/runner/, reporters/, testdata/
-   - Main entry point script in bin/
+### opencode Command
+```bash
+opencode run --agent <agent_name> <prompt>
+```
 
-2. **Set up helper utilities**
-   - Source file for common functions
-   - Color output utilities
-   - Error handling functions
+### Example
+```bash
+opencode run --agent test "hello"
+# Output: "hello world!"
+```
 
-### Phase 2: Test Case Parser
+### prompt-tester Usage (Enhanced)
+```bash
+# Run with new simplified format
+./bin/prompt-tester --test-file tests/basic.yaml --reporter console
 
-1. **Implement YAML parser**
-   - Use yq to extract test cases from YAML files
-   - Support nested structures and arrays
-   - Handle errors gracefully
+# Run with verbose output
+./bin/prompt-tester -f tests/advanced.yaml -r console -v
 
-2. **Implement JSON parser**
-   - Use jq to extract test cases from JSON files
-   - Support nested structures and arrays
-   - Handle errors gracefully
+# Run and save results
+./bin/prompt-tester --test-file tests/all.yaml --reporter junit --output results.xml
+```
 
-3. **Create unified loader**
-   - Auto-detect file format
-   - Return consistent test case format
-   - Support batch loading
+## Output Format
 
-### Phase 3: Assertion Engine
+### Console Reporter
+```
+Running tests...
 
-1. **String assertions**
-   - contains: Check substring presence
-   - exact: Check exact string match
+✓ Basic greeting test
+✗ Another test
+  Expected: "expected response"
+  Got:      "actual response"
 
-2. **Pattern assertions**
-   - regex: Validate regex patterns
-   - case-insensitive option
+Results: 2 passed, 1 failed (66.7%)
+```
 
-3. **Structural assertions**
-   - field_exists: Check JSON/YAML field presence
-   - array_length: Validate array bounds
-   - unique_values: Check uniqueness in arrays
+Note: Test description is used for display in reports.
 
-4. **Metric assertions**
-   - Compare calculated metrics against thresholds
+## Migration Notes
 
-### Phase 4: LLM Integration
+### What Changes
+- Test case format (simplified schema)
+- Agent specification (per-file instead of per-test-case)
+- Assertion logic (simplified to exact/regex with whitespace normalization)
 
-1. **opencode CLI integration**
-   - Execute prompts via opencode CLI
-   - Capture stdout and stderr
-   - Handle timeouts and errors
-   - Pass temperature, max_tokens, and other parameters
+### What Stays the Same
+- CLI interface and arguments
+- Reporter infrastructure (console, JSON, JUnit)
+- Aggregation and parallel execution support
+- Overall architecture and folder structure
 
-### Phase 5: Metrics Calculation
+### Backward Compatibility
+- The existing complex format will continue to work (deprecated but supported)
+- New format is the recommended approach
+- Clear documentation distinguishes between the two formats
 
-1. **Basic metrics**
-   - Token count tracking
-   - Response time measurement
+## Assumptions
 
-### Phase 6: Test Runner
+1. **YAML parsing**: Will use `yq` tool (YAML parser)
+2. **opencode CLI**: Available in PATH, supports `run --agent <name> <prompt>`
+3. **Agent configuration**: Already set up in opencode (e.g., "test" agent)
+4. **Response format**: stdout contains the LLM response
+5. **Timeout**: 10 minutes default for opencode responses
+6. **Whitespace**: Preserved during comparison (no normalization)
+7. **File extension**: .yaml extension enforced for test files
+8. **Future evaluation**: An LLM agent may be incorporated later for semantic response comparison
 
-1. **Core execution engine**
-   - Load test cases from files
-   - Execute prompts via opencode CLI
-   - Run assertions against outputs
-   - Calculate metrics
-   - Collect results
+## Next Steps
 
-2. **Result aggregation**
-   - Count passed/failed tests
-   - Calculate pass rates
-   - Generate summary statistics
-
-### Phase 7: Reporting
-
-1. **Console reporter**
-   - Color-coded output
-   - Per-test results
-   - Summary statistics
-
-2. **JSON reporter**
-   - Structured output for automation
-
-3. **JUnit XML reporter**
-   - CI/CD integration
-
-### Phase 8: Migration Path Documentation
-
-1. **Document bash-to-go mapping**
-   - Map bash scripts to Go packages
-   - Document data format compatibility
-   - Identify migration priorities
-
-## Expected Output Format for Test Results
-
-Test results provide a simple pass/fail outcome with detailed failure information:
-
-- **suite metadata**: Suite identifier, name, execution timestamp
-- **summary statistics**: Total tests, passed/failed counts, pass rate
-- **detailed test results**: Per-test data including:
-  - Test identifier and name
-  - Execution status (PASSED/FAILED)
-  - Assertion results with type, field/pattern, expected value, and pass/fail status
-  - Output text and token usage
-  - Failure reasons for failed tests (expected vs actual comparison)
-
-## Bash-to-Go Migration Path
-
-The bash implementation is designed to map cleanly to Go packages:
-
-| Bash Script | Go Package Equivalent |
-|-------------|----------------------|
-| bin/prompt-tester | cmd/prompt-tester/main.go |
-| lib/parser/*.sh | pkg/parser/*.go |
-| lib/assertions/*.sh | pkg/assertions/*.go |
-| lib/metrics/*.sh | pkg/metrics/*.go |
-| lib/runner/runner.sh | pkg/runner/runner.go |
-| reporters/*.sh | pkg/reporter/*.go |
-
-Data formats (YAML/JSON test cases) remain identical between implementations, enabling easy migration.
-
-
-
+1. Review and refine this plan
+2. Create TODO.md with implementation tasks
+3. Update parser to support new simplified format
+4. Implement whitespace-normalized comparison logic
+5. Create sample test files to validate the new format
+6. Add migration documentation for existing test cases

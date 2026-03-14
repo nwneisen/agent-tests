@@ -1,0 +1,50 @@
+agent: test
+
+test_cases:
+  - description: "Test empty string response"
+    prompt: "say nothing"
+    expected: ""
+
+  - description: "Test response with special characters"
+    prompt: "generate special chars"
+    expected: "!@#$%^&*()_+-=[]{}|;':,./<>?"
+
+  - description: "Test response with unicode characters"
+    prompt: "write some unicode"
+    expected: "Hello 世界 🌍 مرحبا"
+
+  - description: "Test response with tabs and newlines"
+    prompt: "format with whitespace"
+    expected: "line1\nline2\nline3"
+
+  - description: "Test response with single quotes"
+    prompt: "say something with quotes"
+    expected: "It's a test with 'single' quotes"
+
+  - description: "Test response with double quotes"
+    prompt: "say something with quotes"
+    expected: "He said \"hello\" to me"
+
+  - description: "Test response with backslashes"
+    prompt: "show me backslashes"
+    expected: "path\\to\\file"
+
+  - description: "Test very long response"
+    prompt: "write a long paragraph"
+    expected: "This is a very long response that contains many words and sentences to test how the system handles lengthy output from the language model. The response should be long enough to verify that the test framework can properly capture and compare long strings without truncation or other issues."
+
+  - description: "Test response with mixed case"
+    prompt: "write mixed case"
+    expected: "ThIs iS a MiXeD cAsE rEsPoNsE"
+
+  - description: "Test response starting with whitespace"
+    prompt: "add leading space"
+    expected: "  leading spaces"
+
+  - description: "Test response ending with whitespace"
+    prompt: "add trailing space"
+    expected: "trailing spaces  "
+
+  - description: "Test response with only whitespace"
+    prompt: "just spaces"
+    expected: "   "

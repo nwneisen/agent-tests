@@ -1,0 +1,17 @@
+{
+  "agent": "test",
+  "test_cases": [
+    {
+      "id": "test-basic-greeting-json",
+      "description": "Basic greeting test",
+      "prompt": "hello",
+      "expected": "hello world!"
+    },
+    {
+      "id": "test-regex-welcome-json",
+      "description": "Regex welcome test",
+      "prompt": "Hi there",
+      "expected": "/^Hello.*!$/"
+    }
+  ]
+}

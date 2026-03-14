@@ -106,69 +106,82 @@ parse_test_suite() {
 
 #######################################
 # Parse test cases with proper handling of nested structures
+# Supports both old format (input, assertions, expected_outputs) 
+# and new format (description, prompt, expected)
 #######################################
 parse_test_cases() {
     local file_path="$1"
     
-    jq '[
-        .test_cases[] | {
-            id: (.id // .test_id // "unknown"),
-            name: (.name // .test_name // "Unnamed Test"),
-            input: (.input // {}),
-            expected_outputs: (.expected_outputs // .expected_output // {}),
-            assertions: (.assertions // .assertions_list // []),
-            expected_metrics: (.expected_metrics // {})
-        }
-    ]' "$file_path"
+    # Check if new format (has agent at root) or old format (has test_suite)
+    local has_agent
+    has_agent=$(jq -e '.agent' "$file_path" >/dev/null 2>&1 && echo "true" || echo "false")
+    
+    if [[ "$has_agent" == "true" ]]; then
+        # New format: agent + test_cases with description, prompt, expected
+        jq '[
+            .test_cases[] | {
+                id: (.id // .test_id // "unknown"),
+                name: (.description // .name // .test_name // "Unnamed Test"),
+                description: (.description // .name // .test_name // "Unnamed Test"),
+                prompt: .prompt,
+                expected: .expected,
+                assertions: [
+                    {
+                        type: "response",
+                        value: .expected
+                    }
+                ]
+            }
+        ]' "$file_path"
+    else
+        # Old format: test_suite + test_cases with input, assertions, expected_outputs
+        jq '[
+            .test_cases[] | {
+                id: (.id // .test_id // "unknown"),
+                name: (.name // .test_name // "Unnamed Test"),
+                description: (.name // .test_name // "Unnamed Test"),
+                input: (.input // {}),
+                expected_outputs: (.expected_outputs // .expected_output // {}),
+                assertions: (.assertions // .assertions_list // []),
+                expected_metrics: (.expected_metrics // {})
+            }
+        ]' "$file_path"
+    fi
 }
 
 #######################################
 # Validate required fields
-#######################################
 validate_required_fields() {
     local file_path="$1"
-    local missing_fields=()
     
-    # Check if test_suite exists
-    if ! jq -e '.test_suite' "$file_path" >/dev/null 2>&1; then
-        missing_fields+=("test_suite")
+    # Check if new format (agent + test_cases) or old format (test_suite + test_cases)
+    local has_agent
+    local has_test_suite
+    local has_test_cases
+    
+    has_agent=$(jq -e '.agent' "$file_path" >/dev/null 2>&1 && echo "true" || echo "false")
+    has_test_suite=$(jq -e '.test_suite' "$file_path" >/dev/null 2>&1 && echo "true" || echo "false")
+    has_test_cases=$(jq -e '.test_cases' "$file_path" >/dev/null 2>&1 && echo "true" || echo "false")
+    
+    # Must have either new format or old format
+    if [[ "$has_agent" == "false" && "$has_test_suite" == "false" ]]; then
+        echo -e "${RED}Error: Missing agent or test_suite field${NC}" >&2
+        echo "Please ensure your JSON file has either:" >&2
+        echo "  - New format: {\"agent\": \"...\", \"test_cases\": [...]}" >&2
+        echo "  - Old format: {\"test_suite\": {...}, \"test_cases\": [...]}" >&2
+        exit 1
     fi
     
-    # Check if test_cases array exists
-    if ! jq -e '.test_cases' "$file_path" >/dev/null 2>&1; then
-        missing_fields+=("test_cases")
+    if [[ "$has_test_cases" == "false" ]]; then
+        echo -e "${RED}Error: Missing required field: test_cases${NC}" >&2
+        exit 1
     fi
     
     # Check if test_cases is an array
-    if [[ ${#missing_fields[@]} -eq 0 ]]; then
-        local is_array
-        is_array=$(jq -e '.test_cases | type == "array"' "$file_path")
-        if [[ "$is_array" != "true" ]]; then
-            echo -e "${YELLOW}Warning: test_cases is not an array. Attempting to parse anyway.${NC}" >&2
-        fi
-    fi
-    
-    if [[ ${#missing_fields[@]} -gt 0 ]]; then
-        echo -e "${RED}Error: Missing required fields: ${missing_fields[*]}${NC}" >&2
-        echo "Please ensure your JSON file contains the following structure:" >&2
-        echo '  {' >&2
-        echo '    "test_suite": {' >&2
-        echo '      "name": "...",' >&2
-        echo '      "description": "...",' >&2
-        echo '      "version": "..."' >&2
-        echo '    },' >&2
-        echo '    "test_cases": [' >&2
-        echo '      {' >&2
-        echo '        "id": "...",' >&2
-        echo '        "name": "...",' >&2
-        echo '        "input": {...},' >&2
-        echo '        "expected_outputs": {...},' >&2
-        echo '        "assertions": [...],' >&2
-        echo '        "expected_metrics": {...}' >&2
-        echo '      }' >&2
-        echo '    ]' >&2
-        echo '  }' >&2
-        exit 1
+    local is_array
+    is_array=$(jq -e '.test_cases | type == "array"' "$file_path")
+    if [[ "$is_array" != "true" ]]; then
+        echo -e "${YELLOW}Warning: test_cases is not an array. Attempting to parse anyway.${NC}" >&2
     fi
 }
 
@@ -188,32 +201,66 @@ main() {
     # Validate required fields
     validate_required_fields "$ABSOLUTE_PATH"
     
-    # Parse and output the complete structure
-    jq -n --slurpfile suite "$ABSOLUTE_PATH" '
-        {
-            test_suite: (
-                $suite[0].test_suite // {
+    # Check if new format (has agent at root) or old format (has test_suite)
+    local has_agent
+    has_agent=$(jq -e '.agent' "$ABSOLUTE_PATH" >/dev/null 2>&1 && echo "true" || echo "false")
+    
+    if [[ "$has_agent" == "true" ]]; then
+        # New format: agent + test_cases with description, prompt, expected
+        jq -n --slurpfile suite "$ABSOLUTE_PATH" '
+            {
+                test_suite: {
+                    agent: $suite[0].agent // "default",
                     name: "Unnamed Test Suite",
                     description: "",
                     version: "1.0.0"
-                } | {
-                    name: .name // "Unnamed Test Suite",
-                    description: .description // "",
-                    version: .version // "1.0.0"
-                }
-            ),
-            test_cases: (
-                $suite[0].test_cases // [] | map({
-                    id: (.id // .test_id // "unknown"),
-                    name: (.name // .test_name // "Unnamed Test"),
-                    input: (.input // {}),
-                    expected_outputs: (.expected_outputs // .expected_output // {}),
-                    assertions: (.assertions // .assertions_list // []),
-                    expected_metrics: (.expected_metrics // {})
-                })
-            )
-        }
-    '
+                },
+                test_cases: (
+                    $suite[0].test_cases // [] | map({
+                        id: (.id // .test_id // "unknown"),
+                        name: (.description // .name // .test_name // "Unnamed Test"),
+                        description: (.description // .name // .test_name // "Unnamed Test"),
+                        prompt: .prompt,
+                        expected: .expected,
+                        assertions: [
+                            {
+                                type: "response",
+                                value: .expected
+                            }
+                        ]
+                    })
+                )
+            }
+        '
+    else
+        # Old format: test_suite + test_cases with input, assertions, expected_outputs
+        jq -n --slurpfile suite "$ABSOLUTE_PATH" '
+            {
+                test_suite: (
+                    $suite[0].test_suite // {
+                        name: "Unnamed Test Suite",
+                        description: "",
+                        version: "1.0.0"
+                    } | {
+                        name: .name // "Unnamed Test Suite",
+                        description: .description // "",
+                        version: .version // "1.0.0"
+                    }
+                ),
+                test_cases: (
+                    $suite[0].test_cases // [] | map({
+                        id: (.id // .test_id // "unknown"),
+                        name: (.name // .test_name // "Unnamed Test"),
+                        description: (.name // .test_name // "Unnamed Test"),
+                        input: (.input // {}),
+                        expected_outputs: (.expected_outputs // .expected_output // {}),
+                        assertions: (.assertions // .assertions_list // []),
+                        expected_metrics: (.expected_metrics // {})
+                    })
+                )
+            }
+        '
+    fi
 }
 
 # Handle help flag
